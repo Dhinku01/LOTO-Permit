@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Brady LOTO Permit System</title>
+
+<style>
+:root{
+  --brand:#0f6fff;
+  --bg:#f4f6fb;
+  --card:#fff;
+  --muted:#6b7280;
+  --danger:#ef4444;
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:Inter,Arial;background:var(--bg)}
+.app{max-width:1200px;margin:auto;padding:16px}
+.topbar{display:flex;align-items:center;gap:10px}
+.logo{font-weight:800;color:var(--brand)}
+.spacer{flex:1}
+.btn{padding:8px 12px;border-radius:6px;border:0;cursor:pointer}
+.btn-primary{background:var(--brand);color:#fff}
+.btn-ghost{background:#fff;border:1px solid #ddd}
+.layout{display:grid;grid-template-columns:220px 1fr;gap:12px;margin-top:12px}
+.sidebar{background:var(--card);padding:12px;border-radius:8px}
+.nav a{display:block;padding:8px;border-radius:6px;color:#000;text-decoration:none}
+.nav a.active{background:var(--brand);color:#fff}
+.card{background:var(--card);padding:14px;border-radius:8px;margin-bottom:12px}
+table{width:100%;border-collapse:collapse}
+th,td{padding:8px;border-bottom:1px solid #eee;text-align:left}
+th{color:var(--muted)}
+.small{font-size:13px;color:var(--muted)}
+
+#loginScreen{
+  position:fixed;inset:0;display:flex;
+  align-items:center;justify-content:center;
+  background:#eef3ff;z-index:50
+}
+#loginBox{
+  background:#fff;padding:24px;border-radius:10px;
+  width:360px;box-shadow:0 10px 30px rgba(0,0,0,.15)
+}
+input{width:100%;padding:10px;margin-top:6px;border-radius:6px;border:1px solid #ddd}
+</style>
+</head>
+
+<body>
+
+<!-- LOGIN -->
+<div id="loginScreen">
+  <div id="loginBox">
+    <h2>Brady LOTO Login</h2>
+    <div class="small">License ID</div>
+    <input id="licId">
+    <div class="small">Password</div>
+    <input id="licPass" type="password">
+    <div style="margin-top:12px;display:flex;gap:8px">
+      <button class="btn btn-primary" onclick="login()">Login</button>
+    </div>
+    <div id="loginError" class="small" style="color:red;display:none">Invalid login</div>
+    <hr>
+    <div class="small">
+      <b>Demo Users</b><br>
+      ADMIN001 / admin123<br>
+      EHS001 / ehs123<br>
+      MGR001 / mgr123<br>
+      TECH001 / tech123
+    </div>
+  </div>
+</div>
+
+<!-- APP -->
+<div class="app" id="app" style="display:none">
+  <div class="topbar">
+    <div class="logo">Brady LOTO Permit System</div>
+    <div class="spacer"></div>
+    <div id="currentUser" class="small"></div>
+    <button class="btn btn-ghost" onclick="logout()">Logout</button>
+  </div>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <nav class="nav" id="nav"></nav>
+    </aside>
+    <main id="main"></main>
+  </div>
+</div>
+
+<script>
+// ---------------- DATA ----------------
+const db={
+  users:[
+    {id:'ADMIN001',pw:'admin123',role:'admin',name:'Admin'},
+    {id:'EHS001',pw:'ehs123',role:'ehs',name:'EHS Manager'},
+    {id:'MGR001',pw:'mgr123',role:'manager',name:'Maintenance Manager'},
+    {id:'TECH001',pw:'tech123',role:'technician',name:'Technician'}
+  ],
+  permits:[]
+};
+
+let user=null,view='dashboard';
+
+// ---------------- AUTH ----------------
+function login(){
+  const id=licId.value.trim();
+  const pw=licPass.value.trim();
+  const u=db.users.find(x=>x.id===id&&x.pw===pw);
+  if(!u){loginError.style.display='block';return;}
+  user=u;
+  loginScreen.style.display='none';
+  app.style.display='block';
+  currentUser.textContent=`${u.name} (${u.role})`;
+  renderNav(); show('dashboard');
+}
+function logout(){location.reload();}
+
+// ---------------- NAV ----------------
+function renderNav(){
+  nav.innerHTML='';
+  const links=[['dashboard','Dashboard']];
+  if(user.role!=='technician') links.push(['permits','Permits']);
+  if(user.role==='ehs') links.push(['ehs','EHS Approval']);
+  if(user.role==='manager') links.push(['assign','Assign']);
+  if(user.role==='technician') links.push(['tech','My Work']);
+
+  links.forEach(l=>{
+    const a=document.createElement('a');
+    a.textContent=l[1];
+    a.className=view===l[0]?'active':'';
+    a.onclick=()=>show(l[0]);
+    nav.appendChild(a);
+  });
+}
+
+function show(v){view=v;renderNav();main.innerHTML='';views[v]();}
+
+// ---------------- VIEWS ----------------
+const views={
+dashboard(){
+  main.innerHTML=`<div class="card">
+    <h3>Dashboard</h3>
+    <p>Welcome to Brady LOTO Permit System</p>
+    <button class="btn btn-primary" onclick="mockRequest()">Mock Operator Request</button>
+  </div>`;
+},
+permits(){
+  let rows=db.permits.map(p=>`
+    <tr><td>#${p.id}</td><td>${p.eq}</td><td>${p.status}</td></tr>`).join('');
+  main.innerHTML=`<div class="card">
+    <h3>Permits</h3>
+    <table><tr><th>ID</th><th>Equipment</th><th>Status</th></tr>
+    ${rows||'<tr><td colspan=3>No permits</td></tr>'}</table>
+  </div>`;
+},
+ehs(){
+  const p=db.permits.filter(x=>x.status==='PENDING_EHS');
+  let rows=p.map(x=>`
+  <tr>
+    <td>#${x.id}</td><td>${x.eq}</td>
+    <td>
+      <button class="btn btn-primary" onclick="approve(${x.id})">Approve</button>
+      <button class="btn btn-ghost" onclick="reject(${x.id})">Reject</button>
+    </td>
+  </tr>`).join('');
+  main.innerHTML=`<div class="card">
+    <h3>EHS Approval</h3>
+    <table><tr><th>ID</th><th>Equipment</th><th>Action</th></tr>
+    ${rows||'<tr><td colspan=3>No pending</td></tr>'}</table>
+  </div>`;
+},
+assign(){
+  const p=db.permits.filter(x=>x.status==='EHS_APPROVED');
+  let rows=p.map(x=>`
+    <tr><td>#${x.id}</td><td>${x.eq}</td>
+    <td><button class="btn btn-primary" onclick="assign(${x.id})">Assign</button></td></tr>`).join('');
+  main.innerHTML=`<div class="card">
+    <h3>Assign Technician</h3>
+    <table><tr><th>ID</th><th>Equipment</th><th></th></tr>
+    ${rows||'<tr><td colspan=3>No items</td></tr>'}</table>
+  </div>`;
+},
+tech(){
+  const p=db.permits.filter(x=>x.tech==='TECH001');
+  let rows=p.map(x=>`
+    <div class="card">
+      <b>#${x.id}</b> ${x.eq}<br>Status: ${x.status}
+      <div><button class="btn btn-primary" onclick="complete(${x.id})">Complete</button></div>
+    </div>`).join('');
+  main.innerHTML=rows||'<div class="card">No work</div>';
+}
+};
+
+// ---------------- ACTIONS ----------------
+function mockRequest(){
+  const id=Math.floor(1000+Math.random()*9000);
+  db.permits.unshift({id,eq:'Motor-'+id,status:'PENDING_EHS'});
+  alert('Operator request created');
+}
+function approve(id){
+  db.permits.find(x=>x.id===id).status='EHS_APPROVED';
+  show('ehs');
+}
+function reject(id){
+  db.permits=db.permits.filter(x=>x.id!==id);
+  show('ehs');
+}
+function assign(id){
+  const p=db.permits.find(x=>x.id===id);
+  p.tech='TECH001';p.status='ASSIGNED';
+  show('assign');
+}
+function complete(id){
+  db.permits.find(x=>x.id===id).status='COMPLETED';
+  show('tech');
+}
+</script>
+</body>
+</html>
